@@ -24,7 +24,7 @@ const gitCheck = async (): Promise<void> => {
   if (gitStatus) {
     console.log(chalk.red('some files updated, please check and commit them'))
     const { stdout: gitDiff } = await execAsync(
-      'git diff -- . ":!i18n/en-US.json" ":!i18n/zh-CN.json" ":!i18n/zh-TW.json" ":!package-lock.json"',
+      'git diff -- . ":!i18n/en-US.json" ":!i18n/zh-CN.json" ":!i18n/zh-TW.json" ":!i18n/ko-KR.json" ":!package-lock.json"',
     )
     console.log(prettifyDiff(gitDiff))
     process.exitCode = 1
