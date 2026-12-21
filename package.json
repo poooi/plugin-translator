@@ -34,7 +34,7 @@
   "poiPlugin": {
     "title": "Translator",
     "id": "resources",
-    "description": "Translate ships' & equipments' name into English or Korean",
+    "description": "Translate ships' & equipments' names into English, Chinese or Korean",
     "icon": "fa/language",
     "i18nDir": "i18n",
     "apiVer": {
