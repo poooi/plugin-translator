@@ -14,13 +14,15 @@ const KC3_ROOT = 'https://raw.githubusercontent.com/KC3Kai/kc3-translations/mast
 
 /**
  * poi locales generated from KC3, with the KC3 language folder each one reads.
- * ko-KR and ja-JP are not listed: ko-KR is maintained by hand, and ja-JP shows
- * the game's own names.
+ * ja-JP is not listed: it shows the game's own names. Existing entries in
+ * i18n-source always win, so ko-KR keeps its hand-made names and KC3 only
+ * fills in the ships and items it lacks.
  */
 export const LOCALES = [
   { locale: 'en-US', kc3: 'en' },
   { locale: 'zh-CN', kc3: 'scn' },
   { locale: 'zh-TW', kc3: 'tcn' },
+  { locale: 'ko-KR', kc3: 'kr' },
 ] as const
 
 export type Locale = typeof LOCALES[number]['locale']
