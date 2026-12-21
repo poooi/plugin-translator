@@ -10,20 +10,33 @@ import chalk from 'chalk'
  * Copyright (c) KC3改), https://github.com/KC3Kai/kc3-translations
  * Game master data (id/name lists) comes from https://github.com/Tibowl/api_start2
  */
-const KC3_BASE = 'https://raw.githubusercontent.com/KC3Kai/kc3-translations/master/data/en'
+const KC3_ROOT = 'https://raw.githubusercontent.com/KC3Kai/kc3-translations/master/data'
+
+/**
+ * poi locales generated from KC3, with the KC3 language folder each one reads.
+ * ko-KR and ja-JP are not listed: ko-KR is maintained by hand, and ja-JP shows
+ * the game's own names.
+ */
+export const LOCALES = [
+  { locale: 'en-US', kc3: 'en' },
+  { locale: 'zh-CN', kc3: 'scn' },
+  { locale: 'zh-TW', kc3: 'tcn' },
+] as const
+
+export type Locale = typeof LOCALES[number]['locale']
 const START2_URL = 'https://raw.githubusercontent.com/Tibowl/api_start2/master/start2.json'
 
 // in-game ids below this are player ships/equipment, above are abyssal
 const ABYSSAL_SHIP_MIN_ID = 1501
 const ABYSSAL_SLOTITEM_MIN_ID = 501
 
-interface Start2Entry {
+export interface Start2Entry {
   api_id: number
   api_name: string
   api_yomi: string
 }
 
-interface Start2 {
+export interface Start2 {
   api_mst_ship: Start2Entry[]
   api_mst_slotitem: Start2Entry[]
   api_mst_useitem: Start2Entry[]
@@ -31,7 +44,7 @@ interface Start2 {
   api_mst_slotitem_equiptype: Start2Entry[]
 }
 
-interface ShipAffix {
+export interface ShipAffix {
   suffixes: Record<string, string>
   prefixes: Record<string, string>
   yomi: Record<string, string>
@@ -43,13 +56,18 @@ const fetchJson = async <T>(url: string): Promise<T> => {
   if (!response.ok) {
     throw new Error(`${url} failed with HTTP ${response.status}`)
   }
-  return (await response.json()) as T
+  // some KC3 files (e.g. tcn/items.json) start with a byte order mark
+  const text = (await response.text()).replace(/^\uFEFF/, '')
+  return JSON.parse(text) as T
 }
 
-const readExisting = async (name: string): Promise<Record<string, string>> => {
+const readExisting = async (
+  name: string,
+  locale: Locale = 'en-US',
+): Promise<Record<string, string>> => {
   try {
     return (await readJson(
-      path.resolve(global.ROOT, `./i18n-source/${name}/en-US.json`),
+      path.resolve(global.ROOT, `./i18n-source/${name}/${locale}.json`),
     )) as Record<string, string>
   } catch (e) {
     return {}
@@ -69,10 +87,10 @@ const normalize = (name: string): string => name.replace(/\s+/g, ' ').trim()
  * a base name from KC3 ships.json plus a chain of suffix tokens
  * (e.g. 夕張改二特 = 夕張 + 改二 + 特 -> Yuubari Kai Ni Toku)
  */
-const createNameTranslator = (
+export const createNameTranslator = (
   baseNames: Record<string, string>,
   suffixes: Record<string, string>,
-) => {
+): ((jpName: string) => string | undefined) => {
   const bases = Object.keys(baseNames).sort((a, b) => b.length - a.length)
   const suffixKeys = Object.keys(suffixes).sort((a, b) => b.length - a.length)
 
@@ -105,11 +123,12 @@ const createNameTranslator = (
  * Existing translations always win so that upstream renames don't churn
  * established names, KC3 only fills in new content
  */
-const getShips = (
+export const getShips = (
   start2: Start2,
   kc3Ships: Record<string, string>,
   affix: ShipAffix,
   existing: Record<string, string>,
+  locale: Locale = 'en-US',
 ): Record<string, string> => {
   const translate = createNameTranslator(kc3Ships, affix.suffixes)
   const result: Record<string, string> = {}
@@ -123,7 +142,7 @@ const getShips = (
           : kc3Ships[jpName] || translate(jpName)
       if (!baseName) {
         if (!existing[jpName]) {
-          console.log(chalk.yellow(`no translation for ship ${jpName}`))
+          console.log(chalk.yellow(`[${locale}] no translation for ship ${jpName}`))
         }
         return
       }
@@ -142,11 +161,12 @@ const getShips = (
  * from api_yomi, existing translations win to preserve manual fixes
  * (e.g. roman numerals distinguishing same-named variants)
  */
-const getAbyssalShips = (
+export const getAbyssalShips = (
   start2: Start2,
   kc3Ships: Record<string, string>,
   affix: ShipAffix,
   existing: Record<string, string>,
+  locale: Locale = 'en-US',
 ): Record<string, string> => {
   const translate = createNameTranslator(kc3Ships, affix.suffixes)
   const result: Record<string, string> = {}
@@ -157,7 +177,7 @@ const getAbyssalShips = (
       const baseName = translate(jpName)
       if (!baseName) {
         if (!existing[jpName]) {
-          console.log(chalk.yellow(`no translation for abyssal ship ${jpName}`))
+          console.log(chalk.yellow(`[${locale}] no translation for abyssal ship ${jpName}`))
         }
         return
       }
@@ -172,11 +192,12 @@ const getAbyssalShips = (
   return { ...result, ...existing }
 }
 
-const getSlotitems = (
+export const getSlotitems = (
   start2: Start2,
   kc3Items: Record<string, string>,
   existing: Record<string, string>,
   abyssal: boolean,
+  locale: Locale = 'en-US',
 ): Record<string, string> => {
   const result: Record<string, string> = {}
   const items = start2.api_mst_slotitem.filter((item) =>
@@ -190,17 +211,20 @@ const getSlotitems = (
     if (name) {
       result[jpName] = name
     } else if (!existing[jpName]) {
-      console.log(chalk.yellow(`no translation for ${abyssal ? 'abyssal ' : ''}item ${jpName}`))
+      console.log(
+        chalk.yellow(`[${locale}] no translation for ${abyssal ? 'abyssal ' : ''}item ${jpName}`),
+      )
     }
   })
   // existing translations win to preserve manual fixes like (?) disambiguations
   return { ...result, ...existing }
 }
 
-const getUseitems = (
+export const getUseitems = (
   start2: Start2,
   kc3Useitems: string[],
   existing: Record<string, string>,
+  locale: Locale = 'en-US',
 ): Record<string, string> => {
   const result: Record<string, string> = {}
   start2.api_mst_useitem.forEach(({ api_id: id, api_name: jpName }) => {
@@ -211,7 +235,7 @@ const getUseitems = (
     if (name) {
       result[jpName] = name
     } else if (!existing[jpName]) {
-      console.log(chalk.yellow(`no translation for useitem ${jpName}`))
+      console.log(chalk.yellow(`[${locale}] no translation for useitem ${jpName}`))
     }
   })
   return { ...result, ...existing }
@@ -238,38 +262,56 @@ const warnMissingTypes = async (start2: Start2): Promise<void> => {
 }
 
 /**
- * Downloads data from KC3 translations and api_start2
+ * Builds and writes every translated category for one locale
  */
-const getUpdateFromKC3 = async (): Promise<void[]> => {
-  const [start2, kc3Ships, affix, kc3Items, kc3Useitems] = await Promise.all([
-    fetchJson<Start2>(START2_URL),
-    fetchJson<Record<string, string>>(`${KC3_BASE}/ships.json`),
-    fetchJson<ShipAffix>(`${KC3_BASE}/ship_affix.json`),
-    fetchJson<Record<string, string>>(`${KC3_BASE}/items.json`),
-    fetchJson<string[]>(`${KC3_BASE}/useitems.json`),
+const updateLocale = async (
+  start2: Start2,
+  { locale, kc3 }: typeof LOCALES[number],
+): Promise<void[]> => {
+  const base = `${KC3_ROOT}/${kc3}`
+  const [kc3Ships, affix, kc3Items, kc3Useitems] = await Promise.all([
+    fetchJson<Record<string, string>>(`${base}/ships.json`),
+    fetchJson<ShipAffix>(`${base}/ship_affix.json`),
+    fetchJson<Record<string, string>>(`${base}/items.json`),
+    fetchJson<string[]>(`${base}/useitems.json`),
   ])
+  const existing = (name: string) => readExisting(name, locale)
 
   const result: Record<string, Record<string, string>> = {
-    ship: getShips(start2, kc3Ships, affix, await readExisting('ship')),
-    'ship-abyssal': getAbyssalShips(start2, kc3Ships, affix, await readExisting('ship-abyssal')),
-    slotitem: getSlotitems(start2, kc3Items, await readExisting('slotitem'), false),
+    ship: getShips(start2, kc3Ships, affix, await existing('ship'), locale),
+    'ship-abyssal': getAbyssalShips(
+      start2,
+      kc3Ships,
+      affix,
+      await existing('ship-abyssal'),
+      locale,
+    ),
+    slotitem: getSlotitems(start2, kc3Items, await existing('slotitem'), false, locale),
     'slotitem-abyssal': getSlotitems(
       start2,
       kc3Items,
-      await readExisting('slotitem-abyssal'),
+      await existing('slotitem-abyssal'),
       true,
+      locale,
     ),
-    useitem: getUseitems(start2, kc3Useitems, await readExisting('useitem')),
+    useitem: getUseitems(start2, kc3Useitems, await existing('useitem'), locale),
   }
 
-  await warnMissingTypes(start2)
-
   return Bluebird.map(Object.keys(result), (name) =>
-    outputJson(path.resolve(global.ROOT, `./i18n-source/${name}/en-US.json`), result[name], {
+    outputJson(path.resolve(global.ROOT, `./i18n-source/${name}/${locale}.json`), result[name], {
       spaces: 2,
       replacer: Object.keys(result[name]).sort(),
     }),
   )
+}
+
+/**
+ * Downloads data from KC3 translations and api_start2
+ */
+const getUpdateFromKC3 = async (): Promise<void> => {
+  const start2 = await fetchJson<Start2>(START2_URL)
+  await Bluebird.each(LOCALES, (entry) => updateLocale(start2, entry))
+  await warnMissingTypes(start2)
 }
 
 export default getUpdateFromKC3
